@@ -996,6 +996,35 @@ async def cmd_delete_last(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await handle_delete_last(update, context, n)
 
 
+async def cmd_knowledge(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/knowledge — list ABbot's AI notes; /knowledge <n> — read one."""
+    from modules.utils import OWNER_CHAT_ID
+    from modules.ai_knowledge import chunks, list_notes, read_note
+    if update.effective_user.id != OWNER_CHAT_ID or update.effective_chat.type != "private":
+        return
+    notes = list_notes()
+    arg = context.args[0] if context.args else ""
+    if arg.isdigit() and 1 <= int(arg) <= len(notes):
+        text = read_note(notes[int(arg) - 1][0])
+    else:
+        text = "📚 我的 AI 知識庫\n\n" + "\n".join(
+            f"{i}. {title}" for i, (_, title) in enumerate(notes, 1)
+        ) + "\n\n看筆記：/knowledge 5\n看 ABbotnews 發展計劃：/newsplan"
+    for part in chunks(text):
+        await update.message.reply_text(part, disable_web_page_preview=True)
+
+
+async def cmd_newsplan(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/newsplan — ABbot's development plan for ABbotnews."""
+    from modules.utils import OWNER_CHAT_ID
+    from modules.ai_knowledge import PLAN_FILE, chunks
+    if update.effective_user.id != OWNER_CHAT_ID or update.effective_chat.type != "private":
+        return
+    text = PLAN_FILE.read_text() if PLAN_FILE.exists() else "還沒有 ABbotnews 發展計劃。"
+    for part in chunks(text):
+        await update.message.reply_text(part, disable_web_page_preview=True)
+
+
 async def cmd_pending_deletes(update: Update, context: ContextTypes.DEFAULT_TYPE):
     from modules.utils import OWNER_CHAT_ID
     from modules.message_manager import get_all_scheduled_deletions
@@ -1184,6 +1213,29 @@ async def main():
         id="family_daily_digest",
         replace_existing=True,
     )
+    from modules.ai_knowledge import run_weekly_update
+    scheduler.add_job(
+        run_weekly_update,
+        CronTrigger(day_of_week="sun", hour=10, minute=0),
+        args=[app.bot],
+        id="ai_knowledge_weekly",
+        replace_existing=True,
+    )
+    from modules.newsroom import run_daily_desk, run_weekly_brief
+    scheduler.add_job(  # after the 18:00 news run
+        run_daily_desk,
+        CronTrigger(hour=18, minute=45),
+        args=[app.bot],
+        id="newsroom_daily",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        run_weekly_brief,
+        CronTrigger(day_of_week="sat", hour=20, minute=0),
+        args=[app.bot],
+        id="newsroom_weekly",
+        replace_existing=True,
+    )
     # Weekly reports (family digest, gout food log) live in schedules.json /
     # restore_schedules instead of being hardcoded here — see run_scheduled_job's
     # "family_weekly_digest" and "gout_weekly_report" actions — so they're all
@@ -1222,6 +1274,8 @@ async def main():
     app.add_handler(CommandHandler("windows",        cmd_windows))
     app.add_handler(CommandHandler("deletelast",     cmd_delete_last))
     app.add_handler(CommandHandler("pendingdeletes", cmd_pending_deletes))
+    app.add_handler(CommandHandler("knowledge",      cmd_knowledge))
+    app.add_handler(CommandHandler("newsplan",       cmd_newsplan))
     app.add_handler(CallbackQueryHandler(handle_reminder_callback, pattern=r"^(ack|snooze):"))
     app.add_error_handler(error_handler)
     await app.bot.set_my_commands([
@@ -1234,6 +1288,8 @@ async def main():
         BotCommand("xfeed",          "Fetch latest X / Twitter AI updates"),
         BotCommand("report",         "One-off daily briefing now (not your configured reports — see /myreports)"),
         BotCommand("skills",         "View loaded AI skills"),
+        BotCommand("knowledge",      "ABbot's AI knowledge notes"),
+        BotCommand("newsplan",       "ABbotnews development plan"),
         BotCommand("newsstatus",     "News tracking stats"),
         BotCommand("feedhealth",     "Check RSS feed health"),
         BotCommand("memories",       "View all stored memories"),

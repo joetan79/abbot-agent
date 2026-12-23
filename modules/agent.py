@@ -147,6 +147,15 @@ def build_owner_system_prompt(user_id: str, text: str = "") -> str:
     except Exception:
         episodic_ctx = ""
 
+    # AI knowledge base — only when the chat is about AI or ABbotnews
+    try:
+        from modules.ai_knowledge import get_context_for
+        from modules.newsroom import get_desk_context
+        knowledge_ctx = "\n\n".join(filter(None, (get_context_for(text, recent_history), get_desk_context(text))))
+    except Exception as e:
+        logger.error(f"[AIKnowledge] context failed: {e}")
+        knowledge_ctx = ""
+
     # Goals summary
     try:
         from modules.goals import get_goals_summary
@@ -194,6 +203,8 @@ When Joe uses words like "today", "yesterday", "now", "this morning", "last nigh
 {episodic_ctx}
 
 {goals_ctx}
+
+{knowledge_ctx}
 
 {quiz_status}
 
@@ -3970,6 +3981,24 @@ HARDCODED_REPORTS = [
         "label": "👨‍👩‍👧‍👦 Family Daily Digest",
         "when": "每日 23:00 | Daily 23:00",
         "note": "屋企人(例如 Isaac)今日同 bot 互動嘅摘要 | today's family-member interactions summary",
+    },
+    {
+        "id": "ai_knowledge_weekly",
+        "label": "📚 Weekly AI Knowledge Update",
+        "when": "逢星期日 10:00 | Every Sunday 10:00",
+        "note": "ABbot 自己研究本週 AI 大事並存入知識庫 | ABbot studies the week's AI news into its knowledge base",
+    },
+    {
+        "id": "newsroom_daily",
+        "label": "🗞 Daily News Desk",
+        "when": "每日 18:45 | Daily 18:45",
+        "note": "從當日文章選 3-5 則、查證、寫成中英文 | picks and checks 3-5 stories, bilingual",
+    },
+    {
+        "id": "newsroom_weekly",
+        "label": "🎬 Weekly Video Brief",
+        "when": "逢星期六 20:00 | Every Saturday 20:00",
+        "note": "Ease AI 快报 60 秒短片素材草稿 | draft material for the weekly AI news short",
     },
 ]
 

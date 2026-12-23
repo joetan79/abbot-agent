@@ -149,7 +149,7 @@ def _fetch_from_instance(instance, hours, count):
 
 
 def fetch_x_posts(hours=24, count=10):
-    cached = get_cached_news(X_CACHE_KEY)
+    cached = get_cached_news(X_CACHE_KEY, max_age_hours=1)
     if cached:
         logger.info("xfeed: returning cached X posts")
         return cached[:count]
@@ -181,7 +181,7 @@ def fetch_x_posts(hours=24, count=10):
     all_posts.sort(key=lambda x: x.get("pub_date", datetime.min.replace(tzinfo=timezone.utc)), reverse=True)
 
     cache_safe = [{k: v for k, v in p.items() if k != "pub_date"} for p in all_posts]
-    set_cached_news(X_CACHE_KEY, cache_safe, ttl_hours=1)
+    set_cached_news(X_CACHE_KEY, cache_safe)
 
     return all_posts[:count]
 
