@@ -94,12 +94,16 @@ Rules:
 
 
 def _call(system: str, user: str, *, max_tokens: int, searches: int, model: str = MODEL_SMART,
-          seen: set | None = None):
+          seen: set | None = None, fetches: int = 0, opened: set | None = None):
     """One research call. Returns (text, [(title, url)], usage dict).
-    Pass a set as `seen` to collect the URL of every search result."""
+    Pass a set as `seen` to collect the URL of every search result, and one as
+    `opened` to collect every page web_fetch really returned (needs fetches > 0)."""
     kwargs = {"model": model, "max_tokens": max_tokens, "system": system, "timeout": 600.0}
     if searches:
         kwargs["tools"] = [{"type": "web_search_20250305", "name": "web_search", "max_uses": searches}]
+    if fetches:
+        kwargs.setdefault("tools", []).append({"type": "web_fetch_20250910", "name": "web_fetch",
+                                               "max_uses": fetches, "max_content_tokens": 12000})
     messages = [{"role": "user", "content": user}]
     blocks, usage = [], {"in": 0, "out": 0, "searches": 0}
     for _ in range(6):
@@ -122,6 +126,11 @@ def _call(system: str, user: str, *, max_tokens: int, searches: int, model: str 
         for b in blocks:
             if b.type == "web_search_tool_result" and isinstance(b.content, list):
                 seen.update(r.url for r in b.content)
+    if opened is not None:
+        asked = {b.id: b.input.get("url") for b in blocks if b.type == "server_tool_use" and b.name == "web_fetch"}
+        for b in blocks:
+            if b.type == "web_fetch_tool_result" and getattr(b.content, "type", "") == "web_fetch_result":
+                opened.update(u for u in (b.content.url, asked.get(b.tool_use_id)) if u)
     # Only pages the note actually cites, not every search hit.
     sources = {}
     for b in blocks:
